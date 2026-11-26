@@ -25,6 +25,23 @@ API 默认监听 `127.0.0.1:19346`。接口文档在 `/api/docs`，机器可读�
 3. `POST /api/runs` 提交 `dataset_id`、`label` 和可选的 `settings`。响应包含运行 ID 及最终状态。`GET /api/runs/{id}` 返回业务指标、表格或失败原因。
 4. 负责人调用 `POST /api/runs/{id}/review`，提交 `decision`（`approved` 或 `rejected`）和 `note`。批准后可通过 `GET /api/runs/{id}/export/{table_key}` 下载业务表。表名和字段从运行结果取得。
 
+## 留样模型版本治理
+
+留样（holdout）台账只用于模型选型，禁止参与拟合。导入时在 `POST /api/datasets` 传 `is_holdout: true`。
+
+1. `POST /api/model-governance/models` 在非留样训练台账上冻结拟合一个模型版本（标准化参数、γ、组中心随工件持久化）。首个模型自动成为现用模型。
+2. `POST /api/model-governance/evaluations` 传 `idempotency_key`、`holdout_dataset_id`、`candidate_model_id`，由现用模型与候选模型分别给同批留样分组，成本统一按现用模型的尺度和权重计算。每种毛料平均成本都不升且至少一种下降才换版；同幂等键重试不重复换版。
+3. 换版后以旧模型为基准的历史评估置为 `superseded_baseline`（作废但保留）。负责人可 `POST /api/model-governance/evaluations/{id}/recompute` 用评估当时的冻结工件与留样重算分数并核对。
+4. `GET /api/model-governance/models` 与 `GET /api/model-governance/evaluations` 查看版本与评估记录。拟合和评估需分析员或负责人权限，重算仅负责人，读者只读。
+
+## 测试
+
+```sh
+PYTHONPATH=backend python3 -m unittest discover -s backend/tests
+```
+
+覆盖领域规则（冻结拟合、统一尺度评分、逐毛料换版门槛、常量列）、服务层（留样禁拟合、幂等重试、换版作废、并发不双重换版）和 HTTP 端到端（鉴权与角色边界）。
+
 ## 代码与配置
 
 - `backend/src/domain` 实现数据规范、模拟样本和业务算法。

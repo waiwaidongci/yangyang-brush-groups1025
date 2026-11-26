@@ -32,3 +32,8 @@ target/
 *.o
 *.obj
 .DS_Store
+
+# 本地 SQLite 数据库与测试临时产物
+*.db
+*.sqlite
+*.sqlite3

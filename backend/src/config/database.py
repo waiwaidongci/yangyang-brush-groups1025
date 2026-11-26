@@ -8,14 +8,21 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-Session = sessionmaker(bind=engine, expire_on_commit=False)
+def _apply_sqlite_pragmas(connection, _):
+    # 外键约束；写锁冲突时先等待而不是立刻报 locked，配合应用层重试。
+    connection.execute('PRAGMA foreign_keys = ON')
+    connection.execute('PRAGMA busy_timeout = 5000')
 
 
-@event.listens_for(engine, 'connect')
-def configure_sqlite(connection, _):
-    if engine.dialect.name == 'sqlite':
-        connection.execute('PRAGMA foreign_keys = ON')
+def make_engine(url: str | None = None):
+    new_engine = create_engine(url or DATABASE_URL, pool_pre_ping=True)
+    if new_engine.dialect.name == 'sqlite':
+        event.listens_for(new_engine, 'connect')(_apply_sqlite_pragmas)
+    return new_engine
+
+
+engine = make_engine()
+Session = sessionmaker(bind=engine)
 
 
 def session_scope():
